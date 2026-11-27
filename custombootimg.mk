@@ -17,10 +17,15 @@ define BOARD_RECOVERY_IMAGE_PREPARE
     if [ -f "$(TARGET_OUT_SHARED_LIBRARIES)/libbootloader_message.so" ]; then \
         cp -f "$(TARGET_OUT_SHARED_LIBRARIES)/libbootloader_message.so" "$(TARGET_RECOVERY_ROOT_OUT)/system/lib64/libbootloader_message.so"; \
     fi; \
+    rm -f \
+        "$(TARGET_RECOVERY_ROOT_OUT)/metadata" \
+        "$(TARGET_RECOVERY_ROOT_OUT)/system_ext"; \
     mkdir -p \
         "$(TARGET_RECOVERY_ROOT_OUT)/cache" \
         "$(TARGET_RECOVERY_ROOT_OUT)/cust" \
         "$(TARGET_RECOVERY_ROOT_OUT)/hw_product" \
+        "$(TARGET_RECOVERY_ROOT_OUT)/metadata" \
+        "$(TARGET_RECOVERY_ROOT_OUT)/mnt/system" \
         "$(TARGET_RECOVERY_ROOT_OUT)/preas" \
         "$(TARGET_RECOVERY_ROOT_OUT)/preavs" \
         "$(TARGET_RECOVERY_ROOT_OUT)/prets" \

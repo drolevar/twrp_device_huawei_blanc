@@ -39,5 +39,5 @@
 # OEMINFO, misc/BCB, eRecovery, vbmeta, secure storage and NV are not exposed here.
 # External-only USB-OTG host storage (fstab v2 syntax with distinct mount points).
 /devices/platform/hisi_usb@ff200000/ff100000.dwc3/*  /usb_otg       auto  defaults  display="USB-OTG",storage,wipeingui,removable,backup=0
-/devices/hisi_usb@ff200000/ff100000.dwc3/*           /usb_otg_hisi  auto  defaults  display="USB-OTG (HiSi)",storage,wipeingui,removable,backup=0
-/devices/platform/e7f00000.hifi_usb/*               /usb_otg_hifi  auto  defaults  display="USB-OTG (HiFi)",storage,wipeingui,removable,backup=0
+/devices/hisi_usb@ff200000/ff100000.dwc3/*           /usb_otg_hisi  auto  defaults  display="USB-OTG (HiSi)",storage,wipeingui=0,removable,backup=0
+/devices/platform/e7f00000.hifi_usb/*               /usb_otg_hifi  auto  defaults  display="USB-OTG (HiFi)",storage,wipeingui=0,removable,backup=0

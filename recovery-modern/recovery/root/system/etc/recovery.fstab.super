@@ -2,13 +2,13 @@
 # Auto-selected by twrp.cpp when /dev/block/bootdevice/by-name/super (or /dev/block/by-name/super)
 # is present; EMUI 9.1.0.342 (static partitions) continues to use /etc/recovery.fstab.
 # Logical partitions inside super (LBA 602112-2011135, 5,504 MiB) are mapped via liblp;
-# Check_FS_Type() (libblkid) probes each mapped volume so both stock EROFS and custom EXT4 mount cleanly.
+# Check_FS_Type() (libblkid) probes each mapped volume so stock EROFS stays read-only while LineageOS 24 EXT4 supports RW mounts for GApps/addon.d zips.
 
-/system_root       erofs     system                                             flags=display="System";logical;fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
-/system_ext        erofs     system_ext                                         flags=display="System_EXT";logical;fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
-/vendor            erofs     vendor                                             flags=display="Vendor";logical;fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
-/product           erofs     product                                            flags=display="Product";logical;fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
-/odm               erofs     odm                                                flags=display="ODM";logical;fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
+/system_root       ext4      system                                             flags=display="System";logical;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
+/system_ext        ext4      system_ext                                         flags=display="System_EXT";logical;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
+/vendor            ext4      vendor                                             flags=display="Vendor";logical;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
+/product           ext4      product                                            flags=display="Product";logical;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
+/odm               ext4      odm                                                flags=display="ODM";logical;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
 /hw_product        erofs     hw_product                                         flags=display="HW Product";logical;fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
 /cust              erofs     cust                                               flags=display="Cust";logical;fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
 
@@ -18,12 +18,11 @@
 /prets             erofs     /dev/block/bootdevice/by-name/prets                flags=display="Prets";fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
 /pretvs            erofs     /dev/block/bootdevice/by-name/pretvs               flags=display="Pretvs";fsflags=ro;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
 
-# F2FS userdata; Huawei FBE decryption is not implemented by this entry.
-/data              f2fs      /dev/block/bootdevice/by-name/userdata             flags=display="Data (FBE untested)";fsflags=ro,norecovery;backup=0;flashimg=0;storage=0;settingsstorage=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
+# /metadata (physical sdd65/cache, 128 MiB) MUST precede /data so Format Data / Factory Reset clears FBE metadata keys before formatting userdata.
+/metadata          ext4      /dev/block/bootdevice/by-name/cache                flags=display="Metadata";backup=0;flashimg=0;wipeingui=1;wipeduringfactoryreset=1;canbewiped=1
 
-# Physical cache partition (sdd65, 128 MiB) backs /metadata on LineageOS 24 (and /cache on stock EMUI 12).
-# Keep read-only with noload and all wipe guards enabled so factory reset / GUI wipe cannot destroy FBE metadata keys.
-/metadata          ext4      /dev/block/bootdevice/by-name/cache                flags=display="Metadata (sdd65/cache)";fsflags=ro,noload;backup=0;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
+# F2FS userdata; keep storage=0;settingsstorage=0 until Huawei FBE decryption is implemented, while enabling GUI wipe & factory reset (make_f2fs + sload_f2fs).
+/data              f2fs      /dev/block/bootdevice/by-name/userdata             flags=display="Data";backup=0;flashimg=0;storage=0;settingsstorage=0;wipeingui=1;wipeduringfactoryreset=1;canbewiped=1;fileencryption=aes-256-xts:aes-256-cts;keydirectory=/metadata/vold/metadata_encryption
 
 # Raw-image entries for the EMUI 10/12 boot chain, split AVB descriptors, and preload partitions.
 # Only kernel, ramdisk, and recovery_ramdisk enable size-checked raw image flashing (flashimg=1).
@@ -47,7 +46,7 @@
 /prets_image       emmc      /dev/block/bootdevice/by-name/prets                flags=display="Prets Image";fsflags=ro;backup=1;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
 /pretvs_image      emmc      /dev/block/bootdevice/by-name/pretvs               flags=display="Pretvs Image";fsflags=ro;backup=1;flashimg=0;wipeingui=0;wipeduringfactoryreset=0;canbewiped=0
 
-# External-only USB-OTG host storage (fstab v2 syntax with distinct mount points).
+# External-only USB-OTG host storage (fstab v2 syntax with distinct mount points; keep Advanced Wipe to a single USB-OTG row).
 /devices/platform/hisi_usb@ff200000/ff100000.dwc3/*  /usb_otg       auto  defaults  display="USB-OTG",storage,wipeingui,removable,backup=0
-/devices/hisi_usb@ff200000/ff100000.dwc3/*           /usb_otg_hisi  auto  defaults  display="USB-OTG (HiSi)",storage,wipeingui,removable,backup=0
-/devices/platform/e7f00000.hifi_usb/*               /usb_otg_hifi  auto  defaults  display="USB-OTG (HiFi)",storage,wipeingui,removable,backup=0
+/devices/hisi_usb@ff200000/ff100000.dwc3/*           /usb_otg_hisi  auto  defaults  display="USB-OTG (HiSi)",storage,wipeingui=0,removable,backup=0
+/devices/platform/e7f00000.hifi_usb/*               /usb_otg_hifi  auto  defaults  display="USB-OTG (HiFi)",storage,wipeingui=0,removable,backup=0

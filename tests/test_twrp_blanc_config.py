@@ -62,45 +62,71 @@ class TwrpBlancConfigTest(unittest.TestCase):
                 {"/kernel", "/ramdisk", "/recovery_ramdisk"},
             ),
         ]
+        rw_ext4_super = {"/system_root", "/system_ext", "/vendor", "/product", "/odm"}
+        wipeable_super = {"/metadata", "/data"}
         for fstab_path, expected_flashimg in configs:
             v1_rows, v2_rows = _parse_fstab(fstab_path)
             by_mp = {row["mount_point"]: row for row in v1_rows}
-            if fstab_path.name == "recovery.fstab.super":
+            order = [row["mount_point"] for row in v1_rows]
+            is_super = fstab_path.name == "recovery.fstab.super"
+            if is_super:
                 self.assertEqual(by_mp["/kernel"]["blk_device"], "/dev/block/by-name/kernel")
                 self.assertEqual(by_mp["/ramdisk"]["blk_device"], "/dev/block/by-name/ramdisk")
+                # OUTLINE.md Rule 12: /metadata must appear before /data.
+                self.assertLess(order.index("/metadata"), order.index("/data"))
             flash_targets = {row["mount_point"] for row in v1_rows if "flashimg=1" in row["flags"]}
             self.assertEqual(flash_targets, expected_flashimg, fstab_path.name)
 
             for row in v1_rows:
                 mp = row["mount_point"]
                 flags = row["flags"]
-                self.assertIn("wipeingui=0", flags, mp)
-                self.assertIn("wipeduringfactoryreset=0", flags, mp)
-                self.assertIn("canbewiped=0", flags, mp)
-                if mp in expected_flashimg:
-                    self.assertIn("backup=1", flags, mp)
+                if is_super and mp in wipeable_super:
+                    self.assertIn("wipeingui=1", flags, mp)
+                    self.assertIn("wipeduringfactoryreset=1", flags, mp)
+                    self.assertIn("canbewiped=1", flags, mp)
+                    self.assertIn("flashimg=0", flags, mp)
                     self.assertNotIn("fsflags=ro", flags, mp)
                     self.assertFalse(any(f.startswith("fsflags=ro,") for f in flags), mp)
                 else:
-                    self.assertIn("flashimg=0", flags, mp)
-                    self.assertTrue(
-                        any(f == "fsflags=ro" or f.startswith("fsflags=ro,") for f in flags),
-                        f"{fstab_path.name} {mp} must remain read-only: {flags}",
-                    )
+                    self.assertIn("wipeingui=0", flags, mp)
+                    self.assertIn("wipeduringfactoryreset=0", flags, mp)
+                    self.assertIn("canbewiped=0", flags, mp)
+                    if mp in expected_flashimg:
+                        self.assertIn("backup=1", flags, mp)
+                        self.assertNotIn("fsflags=ro", flags, mp)
+                        self.assertFalse(any(f.startswith("fsflags=ro,") for f in flags), mp)
+                    elif is_super and mp in rw_ext4_super:
+                        self.assertEqual(row["fs_type"], "ext4", mp)
+                        self.assertIn("logical", flags, mp)
+                        self.assertIn("flashimg=0", flags, mp)
+                        self.assertNotIn("fsflags=ro", flags, mp)
+                    else:
+                        self.assertIn("flashimg=0", flags, mp)
+                        self.assertTrue(
+                            any(f == "fsflags=ro" or f.startswith("fsflags=ro,") for f in flags),
+                            f"{fstab_path.name} {mp} must remain read-only: {flags}",
+                        )
                 if mp == "/data":
                     self.assertIn("storage=0", flags)
                     self.assertIn("settingsstorage=0", flags)
+                    if is_super:
+                        self.assertIn("fileencryption=aes-256-xts:aes-256-cts", flags)
+                        self.assertIn("keydirectory=/metadata/vold/metadata_encryption", flags)
 
             self.assertEqual(len(v2_rows), 3, fstab_path.name)
-            mount_points = {row["mount_point"] for row in v2_rows}
-            self.assertEqual(mount_points, {"/usb_otg", "/usb_otg_hisi", "/usb_otg_hifi"})
-            for row in v2_rows:
+            v2_by_mp = {row["mount_point"]: row for row in v2_rows}
+            self.assertEqual(set(v2_by_mp), {"/usb_otg", "/usb_otg_hisi", "/usb_otg_hifi"})
+            for mp, row in v2_by_mp.items():
                 self.assertEqual(row["fs_type"], "auto")
                 self.assertEqual(row["mnt_flags"], "defaults")
                 self.assertIn("storage", row["tw_flags"])
                 self.assertIn("removable", row["tw_flags"])
                 self.assertIn("backup=0", row["tw_flags"])
                 self.assertFalse(any(f.startswith("flags=") for f in row["tw_flags"]))
+                if mp == "/usb_otg":
+                    self.assertIn("wipeingui", row["tw_flags"])
+                else:
+                    self.assertIn("wipeingui=0", row["tw_flags"])
 
     def test_board_device_usb_and_bootstrap_linker(self) -> None:
         board = (DEVICE_DIR / "BoardConfig.mk").read_text(encoding="utf-8")
@@ -131,6 +157,12 @@ class TwrpBlancConfigTest(unittest.TestCase):
 
         self.assertIn("system/bin/bootstrap", customboot)
         self.assertIn("/system/bin/linker64", customboot)
+        self.assertIn("$(TARGET_RECOVERY_ROOT_OUT)/metadata", customboot)
+        self.assertIn("$(TARGET_RECOVERY_ROOT_OUT)/mnt/system", customboot)
+        self.assertLess(
+            customboot.index("rm -f \\\n        \"$(TARGET_RECOVERY_ROOT_OUT)/metadata\" \\\n        \"$(TARGET_RECOVERY_ROOT_OUT)/system_ext\";"),
+            customboot.index("\"$(TARGET_RECOVERY_ROOT_OUT)/system_ext\""),
+        )
         self.assertIn("usb_otg_hifi", customboot)
         self.assertIn("system/bin/blanc-diag-dump.sh", customboot)
         self.assertLess(
@@ -200,6 +232,8 @@ class TwrpBlancConfigTest(unittest.TestCase):
     def test_sepolicy_scoping(self) -> None:
         fc = (DEVICE_DIR / "sepolicy" / "file_contexts").read_text(encoding="utf-8")
         recovery_te = (DEVICE_DIR / "sepolicy" / "recovery.te").read_text(encoding="utf-8")
+        prop_te = (DEVICE_DIR / "sepolicy" / "property.te").read_text(encoding="utf-8")
+        prop_ctx = (DEVICE_DIR / "sepolicy" / "property_contexts").read_text(encoding="utf-8")
         self.assertIn("kernel(_a)?", fc)
         self.assertIn("ramdisk(_a)?", fc)
         self.assertEqual(fc.count("u:object_r:boot_block_device:s0"), 2)
@@ -216,7 +250,14 @@ class TwrpBlancConfigTest(unittest.TestCase):
         ):
             self.assertNotIn(forbidden, fc)
         self.assertIn("allow init boot_block_device:{ blk_file lnk_file } relabelto;", recovery_te)
+        self.assertIn("set_prop(recovery, twrp_prop)", recovery_te)
+        self.assertIn("netlink_kobject_uevent_socket create_socket_perms_no_ioctl", recovery_te)
+        self.assertIn("allow recovery loop_control_device:chr_file rw_file_perms;", recovery_te)
+        self.assertNotIn("apex_mnt_dir", recovery_te)
         self.assertNotIn("pstorefs", recovery_te)
+        self.assertIn("vendor_public_prop(twrp_prop)", prop_te)
+        self.assertIn("ro.twrp.", prop_ctx)
+        self.assertIn("twrp.", prop_ctx)
 
     def test_shell_scripts_and_diag_dump_archive(self) -> None:
         sbin_dir = RECOVERY_ROOT / "sbin"

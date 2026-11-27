@@ -4,4 +4,36 @@ recovery_only(`
   allow recovery block_device:dir rw_dir_perms;
   allow recovery block_device:lnk_file create_file_perms;
   set_prop(adbd, powerctl_prop)
+
+  # TWRP runtime properties (ro.twrp.*, twrp.*, fstab.additional, fbe.*, metadata.*).
+  get_prop(recovery, twrp_prop)
+  set_prop(recovery, twrp_prop)
+
+  # Uevent netlink hotplug listener in TWPartitionManager::setup_uevent().
+  allow recovery self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
+
+  # Rootfs mountpoints and symlinks created during TWRP startup/partition setup.
+  allow recovery rootfs:dir create_dir_perms;
+  allow recovery rootfs:lnk_file create_file_perms;
+
+  # APEX loopback mounting in twrpApex::mountApexOnLoopbackDevices().
+  allow recovery self:global_capability_class_set mknod;
+  allow recovery loop_control_device:chr_file rw_file_perms;
+  allow recovery loop_device:blk_file { create rw_file_perms };
+  allowxperm recovery loop_device:blk_file ioctl {
+    BLKFLSBUF
+    LOOP_CLR_FD
+    LOOP_CONFIGURE
+    LOOP_GET_STATUS64
+    LOOP_SET_BLOCK_SIZE
+    LOOP_SET_CAPACITY
+    LOOP_SET_DIRECT_IO
+    LOOP_SET_FD
+    LOOP_SET_STATUS64
+  };
+
+  # Flashable zip relabeling on tmpfs and /metadata (/dev/block/by-name/cache) wipe/labeling.
+  allow recovery tmpfs:{ dir file lnk_file } { relabelfrom relabelto };
+  allow recovery metadata_file:dir { create_dir_perms relabelfrom relabelto mounton };
+  allow recovery metadata_file:{ file lnk_file } { create_file_perms relabelfrom relabelto };
 ')

@@ -1,0 +1,5 @@
+ro.twrp.                u:object_r:twrp_prop:s0
+twrp.                   u:object_r:twrp_prop:s0
+fstab.additional        u:object_r:twrp_prop:s0
+fbe.                    u:object_r:twrp_prop:s0
+metadata.               u:object_r:twrp_prop:s0
