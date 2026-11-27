@@ -17,9 +17,9 @@ recovery_only(`
   allow recovery rootfs:lnk_file create_file_perms;
 
   # APEX loopback mounting in twrpApex::mountApexOnLoopbackDevices().
-  allow recovery self:global_capability_class_set mknod;
+  # ueventd creates /dev/block/loop*; domain.te forbids capability:mknod to recovery.
   allow recovery loop_control_device:chr_file rw_file_perms;
-  allow recovery loop_device:blk_file { create rw_file_perms };
+  allow recovery loop_device:blk_file rw_file_perms;
   allowxperm recovery loop_device:blk_file ioctl {
     BLKFLSBUF
     LOOP_CLR_FD

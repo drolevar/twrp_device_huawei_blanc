@@ -161,7 +161,7 @@ class TwrpBlancConfigTest(unittest.TestCase):
         self.assertIn("$(TARGET_RECOVERY_ROOT_OUT)/mnt/system", customboot)
         self.assertLess(
             customboot.index("rm -f \\\n        \"$(TARGET_RECOVERY_ROOT_OUT)/metadata\" \\\n        \"$(TARGET_RECOVERY_ROOT_OUT)/system_ext\";"),
-            customboot.index("\"$(TARGET_RECOVERY_ROOT_OUT)/system_ext\""),
+            customboot.rindex("\"$(TARGET_RECOVERY_ROOT_OUT)/system_ext\""),
         )
         self.assertIn("usb_otg_hifi", customboot)
         self.assertIn("system/bin/blanc-diag-dump.sh", customboot)
