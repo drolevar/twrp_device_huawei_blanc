@@ -120,6 +120,10 @@ TW_INCLUDE_FASTBOOTD := true
 TW_EXCLUDE_MTP := true
 TW_NO_USB_STORAGE := true
 
+# APEX loop-mounting in recovery cannot work under enforcing SELinux (apex_mnt_dir:mounton is
+# neverallowed for recovery) and nothing used here (wipe, format, GApps zips) needs /apex.
+TW_EXCLUDE_APEX := true
+
 # The current build system provides a ramdisk prepare hook. Use the stock image
 # rule and its size checks rather than overriding recovery/boot image recipes.
 include $(DEVICE_PATH)/custombootimg.mk

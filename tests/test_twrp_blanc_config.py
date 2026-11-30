@@ -147,6 +147,7 @@ class TwrpBlancConfigTest(unittest.TestCase):
         self.assertIn("android.hardware.health-V3-ndk.so", board)
         self.assertIn("TW_EXCLUDE_MTP := true", board)
         self.assertIn("TW_NO_USB_STORAGE := true", board)
+        self.assertIn("TW_EXCLUDE_APEX := true", board)
         self.assertIsNone(re.search(r"^\s*TW_INCLUDE_CRYPTO\s*[:+?]?=", board, re.MULTILINE))
 
         self.assertIn("ro.recovery.usb.vid=12D1", device)
