@@ -1,38 +1,73 @@
 recovery_only(`
   allow init boot_block_device:{ blk_file lnk_file } relabelto;
+  allow init recovery_block_device:lnk_file relabelto;
   allow recovery { rootfs tmpfs }:fifo_file create_file_perms;
   allow recovery block_device:dir rw_dir_perms;
   allow recovery block_device:lnk_file create_file_perms;
   set_prop(adbd, powerctl_prop)
 
+  # Allow Run_Update_Binary() child to transition to u:r:su:s0 on userdebug/eng
+  # builds so GUI / adb sideload zip installers can modify and label RW super
+  # volumes while keeping recovery and fastbootd strictly enforcing.
+  userdebug_or_eng(`
+    allow recovery self:process setcurrent;
+    allow recovery su:process { dyntransition sigkill signal };
+  ')
+
   # TWRP runtime properties (ro.twrp.*, twrp.*, fstab.additional, fbe.*, metadata.*).
   get_prop(recovery, twrp_prop)
   set_prop(recovery, twrp_prop)
 
-  # Uevent netlink hotplug listener in TWPartitionManager::setup_uevent().
+  # Uevent netlink hotplug listener and Coldboot_Scan() sysfs uevent writes.
   allow recovery self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;
+  r_dir_file(recovery, sysfs)
+  allow recovery sysfs:file w_file_perms;
+
+  # USB configfs detection (/sbin/blanc-usb-setup.sh) and mke2fs/make_f2fs proc reads.
+  allow recovery { proc_filesystems proc_mounts }:file r_file_perms;
 
   # Rootfs mountpoints and symlinks created during TWRP startup/partition setup.
   allow recovery rootfs:dir create_dir_perms;
   allow recovery rootfs:lnk_file create_file_perms;
 
-  # APEX loopback mounting in twrpApex::mountApexOnLoopbackDevices().
-  # ueventd creates /dev/block/loop*; domain.te forbids capability:mknod to recovery.
-  allow recovery loop_control_device:chr_file rw_file_perms;
-  allow recovery loop_device:blk_file rw_file_perms;
-  allowxperm recovery loop_device:blk_file ioctl {
+  # External USB-OTG storage (vfat, exfat, exfat-fuse/ntfs fuseblk) and fuse mounts.
+  allow recovery sdcard_type:dir create_dir_perms;
+  allow recovery sdcard_type:{ file lnk_file } create_file_perms;
+  allow recovery fuse:dir create_dir_perms;
+  allow recovery fuse:{ file lnk_file } create_file_perms;
+
+  # Block ioctl allowlists for mke2fs/make_f2fs/BLKROSET on data/metadata/dm-* and
+  # non-destructive geometry/flush ioctls for mkfs.fat/fsck on external USB-OTG block_device.
+  allowxperm recovery {
+    userdata_block_device
+    metadata_block_device
+    cache_block_device
+    dm_device
+  }:blk_file ioctl {
+    BLKALIGNOFF
+    BLKDISCARD
+    BLKDISCARDZEROES
     BLKFLSBUF
-    LOOP_CLR_FD
-    LOOP_CONFIGURE
-    LOOP_GET_STATUS64
-    LOOP_SET_BLOCK_SIZE
-    LOOP_SET_CAPACITY
-    LOOP_SET_DIRECT_IO
-    LOOP_SET_FD
-    LOOP_SET_STATUS64
+    BLKIOMIN
+    BLKIOOPT
+    BLKPBSZGET
+    BLKREPORTZONE
+    BLKRESETZONE
+    BLKROGET
+    BLKROSET
+    BLKSECDISCARD
+  };
+  allowxperm recovery block_device:blk_file ioctl {
+    BLKALIGNOFF
+    BLKFLSBUF
+    BLKIOMIN
+    BLKIOOPT
+    BLKPBSZGET
+    BLKROGET
+    HDIO_GETGEO
   };
 
-  # Flashable zip relabeling on tmpfs and /metadata (/dev/block/by-name/cache) wipe/labeling.
+  # Flashable zip staging on tmpfs and /metadata (/dev/block/by-name/cache) mount/labeling.
   allow recovery tmpfs:{ dir file lnk_file } { relabelfrom relabelto };
   allow recovery metadata_file:dir { create_dir_perms relabelfrom relabelto mounton };
   allow recovery metadata_file:{ file lnk_file } { create_file_perms relabelfrom relabelto };
